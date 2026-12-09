@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SolArb — Solana Cross-DEX Spread Scanner & Risk Position Calculator</title>
+  <style>
+    :root {
+      --bg: #060911;
+      --panel: #0e1524;
+      --panel-alt: #141e33;
+      --border: #1e2d4a;
+      --text: #eef4ff;
+      --muted: #8499bb;
+      --green: #14f195;
+      --purple: #9945ff;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, monospace;
+      background: radial-gradient(circle at top left, rgba(20,241,149,0.08), transparent 36%),
+                  radial-gradient(circle at top right, rgba(153,69,255,0.12), transparent 40%),
+                  var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 22px 18px 60px; }
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 24px; gap: 12px; flex-wrap: wrap;
+    }
+    .brand h1 { font-size: 22px; font-weight: 900; letter-spacing: -0.4px; }
+    .brand span { font-size: 12px; color: var(--muted); }
+    .wallet-btn {
+      background: var(--panel-alt); color: var(--text); border: 1px solid var(--purple);
+      padding: 9px 16px; border-radius: 10px; font-weight: 700; font-size: 13px; cursor: pointer;
+    }
+    .wallet-btn.connected { border-color: var(--green); color: var(--green); }
+
+    .grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 18px; align-items: start; }
+    @media (max-width: 880px) { .grid { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 18px;
+    }
+    .panel-head {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 14px; gap: 10px; flex-wrap: wrap;
+    }
+    .panel-title { font-size: 15px; font-weight: 800; }
+    .size-pills { display: flex; gap: 6px; }
+    .pill {
+      padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 700;
+      background: var(--panel-alt); border: 1px solid var(--border); color: var(--muted); cursor: pointer;
+    }
+    .pill.active { border-color: var(--green); color: var(--green); background: rgba(20,241,149,0.12); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th { text-align: left; color: var(--muted); font-weight: 700; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+    td { padding: 10px 6px; border-bottom: 1px solid rgba(30,45,74,0.6); vertical-align: middle; }
+    tr:hover td { background: rgba(20,30,51,0.65); }
+    .num { font-variant-numeric: tabular-nums; font-weight: 700; }
+    .pos { color: var(--green); }
+    .neg { color: var(--red); }
+    .tag {
+      display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 10px; font-weight: 800;
+    }
+    .tag-ok { background: rgba(20,241,149,0.16); color: var(--green); }
+    .tag-no { background: rgba(132,153,187,0.16); color: var(--muted); }
+    .mini-btn {
+      background: var(--panel-alt); color: var(--text); border: 1px solid var(--border);
+      padding: 5px 9px; border-radius: 7px; font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    .mini-btn:hover { border-color: var(--green); color: var(--green); }
+
+    .form-group { margin-bottom: 12px; }
+    .form-group label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 5px; font-weight: 700; }
+    .form-group input {
+      width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text);
+      padding: 10px 12px; border-radius: 10px; font-size: 13px; outline: none;
+    }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .primary-btn {
+      width: 100%; background: var(--green); color: #04130b; border: none;
+      padding: 12px; border-radius: 10px; font-weight: 800; font-size: 13px; cursor: pointer;
+    }
+    .risk-box { margin-top: 16px; display: none; }
+    .risk-box.show { display: block; }
+    .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .kpi { background: var(--panel-alt); border-radius: 10px; padding: 10px; }
+    .kpi-l { font-size: 10px; color: var(--muted); }
+    .kpi-v { font-size: 15px; font-weight: 800; margin-top: 2px; }
+    .warn-item {
+      background: rgba(245,158,11,0.14); border-left: 3px solid var(--amber);
+      padding: 8px 10px; border-radius: 8px; font-size: 11px; color: var(--text); margin-bottom: 6px;
+    }
+    .jup-link {
+      display: block; text-align: center; margin-top: 10px; padding: 10px;
+      border-radius: 10px; background: rgba(153,69,255,0.2); border: 1px solid var(--purple);
+      color: var(--text); text-decoration: none; font-weight: 700; font-size: 12px;
+    }
+    footer {
+      margin-top: 30px; text-align: center; color: var(--muted); font-size: 12px;
+      border-top: 1px solid var(--border); padding-top: 16px;
+    }
+    footer a { color: var(--green); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <h1>SolArb</h1>
+        <span>Solana Cross-DEX Spread Scanner &amp; Volatility Risk Terminal • CoinGecko API</span>
+      </div>
+      <button id="walletBtn" class="wallet-btn">Connect Phantom / Solflare</button>
+    </header>
+
+    <div class="grid">
+      <section class="panel">
+        <div class="panel-head">
+          <div class="panel-title">⚡ Live Cross-DEX Spread Scanner</div>
+          <div class="size-pills">
+            <button class="pill" data-size="250">$250</button>
+            <button class="pill active" data-size="1000">$1,000</button>
+            <button class="pill" data-size="5000">$5,000</button>
+          </div>
+        </div>
+        <div style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr>
+                <th>Token</th>
+                <th>Buy → Sell DEX</th>
+                <th>Gross</th>
+                <th>Slip+Fee</th>
+                <th>Net</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="arbBody">
+              <tr><td colspan="6" style="color:var(--muted);padding:18px 6px">Scanning live Solana DEX pools via CoinGecko API…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div class="panel-title">🛡️ Volatility-Adjusted Position Sizer</div>
+        </div>
+        <form id="riskForm">
+          <div class="form-group">
+            <label>Solana Token Mint</label>
+            <input id="mintInput" value="JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN" required />
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Account Capital (USD)</label>
+              <input id="capitalInput" type="number" value="1000" min="10" required />
+            </div>
+            <div class="form-group">
+              <label>Max Risk / Trade (%)</label>
+              <input id="riskInput" type="number" value="2" step="0.5" min="0.25" max="20" required />
+            </div>
+          </div>
+          <button id="calcBtn" class="primary-btn" type="submit">Compute Risk Plan (Live 24h OHLCV)</button>
+        </form>
+
+        <div id="riskBox" class="risk-box"></div>
+      </section>
+    </div>
+
+    <footer>
+      Market, pool liquidity &amp; 24h OHLCV data powered by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">CoinGecko API</a>
+      &nbsp;•&nbsp; Built for Solana Trading &amp; Financial Markets
+    </footer>
+  </div>
+
+  <script>
+    let tradeSize = 1000;
+
+    async function loadArb() {
+      const tbody = document.getElementById('arbBody');
+      tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);padding:18px 6px">Scanning live Solana DEX pools…</td></tr>';
+      try {
+        const res = await fetch('/api/arb/scan?tradeSizeUsd=' + tradeSize);
+        const data = await res.json();
+        if (!data.opportunities || data.opportunities.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted)">No multi-DEX pools found right now.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = data.opportunities.map((o) => `
+          <tr>
+            <td>
+              <strong>${o.symbol}</strong>
+              <div><span class="tag ${o.executable ? 'tag-ok' : 'tag-no'}">${o.executable ? 'EXEC' : 'WATCH'}</span></div>
+            </td>
+            <td>
+              <div>${o.buyDex} → ${o.sellDex}</div>
+              <div style="font-size:10px;color:var(--muted)">${o.poolCount} pools</div>
+            </td>
+            <td class="num pos">+${o.grossSpreadPct.toFixed(2)}%</td>
+            <td class="num" style="color:var(--amber)">-${o.estimatedCostPct.toFixed(2)}%</td>
+            <td class="num ${o.netSpreadPct > 0 ? 'pos' : 'neg'}">
+              ${o.netSpreadPct >= 0 ? '+' : ''}${o.netSpreadPct.toFixed(2)}%
+              <div style="font-size:10px">$${o.estimatedNetProfitUsd}</div>
+            </td>
+            <td>
+              <button class="mini-btn" onclick="selectToken('${o.mint}')">Risk Size</button>
+            </td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="6" style="color:var(--red)">${err.message}</td></tr>`;
+      }
+    }
+
+    async function computeRisk(mint) {
+      const box = document.getElementById('riskBox');
+      const btn = document.getElementById('calcBtn');
+      const cap = document.getElementById('capitalInput').value;
+      const risk = document.getElementById('riskInput').value;
+      btn.disabled = true;
+      btn.textContent = 'Computing 24h Volatility…';
+      box.classList.add('show');
+      box.innerHTML = '<p style="color:var(--muted);font-size:12px">Fetching 24h CoinGecko OHLCV &amp; liquidity…</p>';
+
+      try {
+        const res = await fetch(`/api/risk/position?mint=${encodeURIComponent(mint)}&capitalUsd=${cap}&maxRiskPct=${risk}`);
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || 'Risk calculation failed');
+        const tierColor = d.riskTier === 'CONSERVATIVE' ? 'var(--green)' : d.riskTier === 'MODERATE' ? 'var(--amber)' : 'var(--red)';
+        box.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+            <strong>${d.symbol} (${d.topDex})</strong>
+            <span style="color:${tierColor};font-weight:800;font-size:12px">${d.riskTier}</span>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi"><div class="kpi-l">Max Position Size</div><div class="kpi-v pos">$${d.recommendedPositionUsd}</div></div>
+            <div class="kpi"><div class="kpi-l">Max Loss Budget</div><div class="kpi-v">$${d.riskBudgetUsd} (${d.maxRiskPct}%)</div></div>
+            <div class="kpi"><div class="kpi-l">24h Realized Vol</div><div class="kpi-v">${d.dailyVolatilityPct}%</div></div>
+            <div class="kpi"><div class="kpi-l">Suggested Stop-Loss</div><div class="kpi-v neg">-${d.suggestedStopLossPct}%</div></div>
+            <div class="kpi"><div class="kpi-l">Stop Price / 2R Target</div><div class="kpi-v" style="font-size:12px">$${d.stopLossPriceUsd} / $${d.takeProfitPriceUsd}</div></div>
+            <div class="kpi"><div class="kpi-l">Est. Round-Trip Slippage</div><div class="kpi-v" style="color:var(--amber)">${d.estimatedSlippagePct}%</div></div>
+          </div>
+          ${d.warnings.map((w) => `<div class="warn-item">⚠️ ${w}</div>`).join('')}
+          <a class="jup-link" href="https://jup.ag/swap/USDC-${encodeURIComponent(d.mint)}" target="_blank" rel="noreferrer">
+            Execute ${d.symbol} via Jupiter Aggregator →
+          </a>
+        `;
+      } catch (err) {
+        box.innerHTML = `<p style="color:var(--red);font-size:12px">${err.message}</p>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Compute Risk Plan (Live 24h OHLCV)';
+      }
+    }
+
+    window.selectToken = (mint) => {
+      document.getElementById('mintInput').value = mint;
+      computeRisk(mint);
+    };
+
+    document.querySelectorAll('.pill').forEach((p) => {
+      p.addEventListener('click', () => {
+        document.querySelectorAll('.pill').forEach((x) => x.classList.remove('active'));
+        p.classList.add('active');
+        tradeSize = Number(p.dataset.size);
+        loadArb();
+      });
+    });
+
+    document.getElementById('riskForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      computeRisk(document.getElementById('mintInput').value.trim());
+    });
+
+    document.getElementById('walletBtn').addEventListener('click', async () => {
+      const provider = window.phantom?.solana || window.solana;
+      if (!provider) return alert('Install Phantom or Solflare to connect.');
+      try {
+        const resp = await provider.connect();
+        const addr = resp.publicKey.toString();
+        const btn = document.getElementById('walletBtn');
+        btn.classList.add('connected');
+        btn.textContent = addr.slice(0, 4) + '…' + addr.slice(-4);
+      } catch {}
+    });
+
+    loadArb();
+    computeRisk('JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN');
+  </script>
+</body>
+</html>
