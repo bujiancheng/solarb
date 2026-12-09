@@ -116,7 +116,14 @@ async function fetchCgOnchain<T>(path: string): Promise<T> {
 }
 
 export function computeArbFromPools(pools: PoolQuote[], tradeSizeUsd: number): ArbOpportunity | null {
-  const valid = pools.filter((p) => p.priceUsd > 0 && p.liquidityUsd >= 5_000);
+  const liquid = pools.filter((p) => p.priceUsd > 0 && p.liquidityUsd >= 5_000 && p.volume24hUsd >= 500);
+  if (liquid.length < 2) return null;
+
+  // Anchor against the deepest pool's price to filter out stale/broken outlier pools (>3x off)
+  const anchor = liquid.slice().sort((a, b) => b.liquidityUsd - a.liquidityUsd)[0];
+  const valid = liquid.filter(
+    (p) => p.priceUsd >= anchor.priceUsd * 0.33 && p.priceUsd <= anchor.priceUsd * 3.0
+  );
   if (valid.length < 2) return null;
 
   const sorted = valid.slice().sort((a, b) => a.priceUsd - b.priceUsd);
